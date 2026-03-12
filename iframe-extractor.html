@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Frame Extractor</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #111118;
+    --border: #1e1e2e;
+    --accent: #00ff88;
+    --accent2: #0088ff;
+    --text: #e8e8f0;
+    --muted: #555570;
+    --danger: #ff4466;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 48px 24px;
+  }
+
+  .noise {
+    position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    opacity: 0.4;
+  }
+
+  .container { position: relative; z-index: 1; width: 100%; max-width: 720px; }
+
+  header { margin-bottom: 48px; }
+
+  .tag {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: var(--accent);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+  }
+
+  h1 {
+    font-family: 'Space Mono', monospace;
+    font-size: clamp(28px, 5vw, 42px);
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+
+  h1 span { color: var(--accent); }
+
+  .subtitle {
+    margin-top: 12px;
+    color: var(--muted);
+    font-size: 15px;
+    font-weight: 300;
+    line-height: 1.6;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 28px;
+    margin-bottom: 20px;
+  }
+
+  label {
+    display: block;
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+  }
+
+  .input-row { display: flex; gap: 10px; }
+
+  input[type="text"] {
+    flex: 1;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    font-size: 13px;
+    padding: 12px 16px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  input[type="text"]:focus { border-color: var(--accent); }
+  input[type="text"]::placeholder { color: var(--muted); }
+
+  button {
+    background: var(--accent);
+    color: #000;
+    border: none;
+    border-radius: 8px;
+    font-family: 'Space Mono', monospace;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    padding: 12px 20px;
+    cursor: pointer;
+    transition: opacity 0.2s, transform 0.1s;
+    white-space: nowrap;
+  }
+
+  button:hover { opacity: 0.85; }
+  button:active { transform: scale(0.97); }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .note {
+    margin-top: 14px;
+    padding: 12px 16px;
+    background: rgba(0,136,255,0.07);
+    border-left: 3px solid var(--accent2);
+    border-radius: 0 6px 6px 0;
+    font-size: 13px;
+    color: #8ab4d4;
+    line-height: 1.6;
+  }
+
+  .note a { color: var(--accent2); }
+
+  /* Status */
+  #status {
+    display: none;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 18px;
+    border-radius: 8px;
+    font-size: 13px;
+    margin-bottom: 20px;
+    font-family: 'Space Mono', monospace;
+  }
+
+  #status.loading { display: flex; background: rgba(0,255,136,0.06); border: 1px solid rgba(0,255,136,0.2); color: var(--accent); }
+  #status.error   { display: flex; background: rgba(255,68,102,0.06); border: 1px solid rgba(255,68,102,0.2); color: var(--danger); }
+
+  .spinner {
+    width: 16px; height: 16px;
+    border: 2px solid rgba(0,255,136,0.3);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    flex-shrink: 0;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Results */
+  #results { display: none; }
+  #results.visible { display: block; }
+
+  .results-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+
+  .count {
+    font-family: 'Space Mono', monospace;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .count strong { color: var(--accent); }
+
+  .btn-secondary {
+    background: transparent;
+    color: var(--text);
+    border: 1px solid var(--border);
+    font-size: 11px;
+    padding: 8px 14px;
+  }
+
+  .btn-secondary:hover { border-color: var(--accent); color: var(--accent); opacity: 1; }
+
+  .frame-item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    margin-bottom: 12px;
+    transition: border-color 0.2s;
+  }
+
+  .frame-item:hover { border-color: var(--muted); }
+
+  .frame-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+
+  .frame-badge {
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    background: rgba(0,255,136,0.1);
+    color: var(--accent);
+    border: 1px solid rgba(0,255,136,0.25);
+    border-radius: 4px;
+    padding: 3px 8px;
+    letter-spacing: 0.08em;
+  }
+
+  .frame-actions { display: flex; gap: 8px; }
+
+  .btn-sm {
+    font-size: 10px;
+    padding: 6px 12px;
+    border-radius: 6px;
+  }
+
+  .btn-open { background: var(--accent2); }
+  .btn-copy { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+  .btn-copy:hover { border-color: var(--accent); color: var(--accent); opacity: 1; }
+
+  .frame-url {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    word-break: break-all;
+    line-height: 1.6;
+    margin-bottom: 10px;
+  }
+
+  .frame-attrs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .attr-pill {
+    font-size: 10px;
+    font-family: 'Space Mono', monospace;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 2px 8px;
+    color: var(--muted);
+  }
+
+  .attr-pill span { color: #8ab4d4; }
+
+  .empty {
+    text-align: center;
+    padding: 48px 24px;
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  .empty .icon { font-size: 32px; margin-bottom: 12px; }
+
+  .proxy-info {
+    margin-top: 28px;
+    padding: 20px;
+    background: rgba(255,255,255,0.02);
+    border: 1px dashed var(--border);
+    border-radius: 10px;
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.7;
+  }
+
+  .proxy-info code {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    background: rgba(255,255,255,0.06);
+    border-radius: 3px;
+    padding: 1px 5px;
+    color: var(--text);
+  }
+
+  .copied-toast {
+    position: fixed;
+    bottom: 32px; left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: var(--accent);
+    color: #000;
+    font-family: 'Space Mono', monospace;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 10px 20px;
+    border-radius: 100px;
+    opacity: 0;
+    transition: opacity 0.2s, transform 0.2s;
+    pointer-events: none;
+    z-index: 999;
+  }
+
+  .copied-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div class="noise"></div>
+<div class="container">
+
+  <header>
+    <div class="tag">// tool v1.0</div>
+    <h1>Frame<span>_</span>Extractor</h1>
+    <p class="subtitle">Extract all embedded iframe sources from any public webpage — no DevTools needed.</p>
+  </header>
+
+  <div class="card">
+    <label>Target URL</label>
+    <div class="input-row">
+      <input type="text" id="urlInput" placeholder="https://sites.google.com/view/yoursite" />
+      <button id="fetchBtn" onclick="extract()">Extract</button>
+    </div>
+    <div class="note">
+      ⚠️ Due to browser security (CORS), this tool uses a public proxy (<code>allorigins.win</code>) to fetch page HTML.
+      Only works on <strong>publicly accessible</strong> pages. Private or login-gated sites won't work.
+    </div>
+  </div>
+
+  <div id="status">
+    <div class="spinner"></div>
+    <span id="statusText">Fetching page...</span>
+  </div>
+
+  <div id="results">
+    <div class="results-header">
+      <div class="count">Found <strong id="countNum">0</strong> embedded frame(s)</div>
+      <button class="btn-secondary" onclick="downloadAll()">↓ Download All URLs</button>
+    </div>
+    <div id="frameList"></div>
+  </div>
+
+  <div class="proxy-info">
+    <strong style="color:var(--text)">How it works:</strong> This tool fetches the raw HTML of the target page via a CORS proxy,
+    then parses all <code>&lt;iframe&gt;</code> tags and extracts their <code>src</code>, <code>width</code>, <code>height</code>,
+    and other attributes — the same data you'd find by inspecting, but automated.
+  </div>
+
+</div>
+
+<div class="copied-toast" id="toast">Copied!</div>
+
+<script>
+let extractedFrames = [];
+
+async function extract() {
+  const url = document.getElementById('urlInput').value.trim();
+  if (!url) return alert('Please enter a URL.');
+
+  const btn = document.getElementById('fetchBtn');
+  btn.disabled = true;
+  showStatus('loading', 'Fetching page HTML...');
+  hideResults();
+
+  try {
+    const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(url)}`;
+    const res = await fetch(proxyUrl);
+    if (!res.ok) throw new Error(`Proxy returned ${res.status}`);
+    const data = await res.json();
+    const html = data.contents;
+    if (!html) throw new Error('No content returned. The page may be private or blocked.');
+
+    showStatus('loading', 'Parsing iframes...');
+    extractedFrames = parseIframes(html, url);
+    renderResults(extractedFrames);
+    hideStatus();
+
+  } catch (err) {
+    showStatus('error', `Error: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function parseIframes(html, baseUrl) {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(html, 'text/html');
+  const iframes = Array.from(doc.querySelectorAll('iframe'));
+
+  return iframes.map((f, i) => {
+    const src = resolveUrl(f.getAttribute('src') || '', baseUrl);
+    return {
+      index: i + 1,
+      src: src || '(no src)',
+      width: f.getAttribute('width') || '—',
+      height: f.getAttribute('height') || '—',
+      title: f.getAttribute('title') || '—',
+      allow: f.getAttribute('allow') || '—',
+      raw: f.outerHTML.slice(0, 200)
+    };
+  });
+}
+
+function resolveUrl(src, base) {
+  if (!src) return '';
+  try {
+    return new URL(src, base).href;
+  } catch {
+    return src;
+  }
+}
+
+function renderResults(frames) {
+  const list = document.getElementById('frameList');
+  document.getElementById('countNum').textContent = frames.length;
+
+  if (frames.length === 0) {
+    list.innerHTML = `<div class="empty"><div class="icon">🔍</div>No iframes found on this page.</div>`;
+  } else {
+    list.innerHTML = frames.map(f => `
+      <div class="frame-item">
+        <div class="frame-meta">
+          <span class="frame-badge">IFRAME #${f.index}</span>
+          <div class="frame-actions">
+            ${f.src !== '(no src)' ? `<button class="btn-sm btn-open" onclick="window.open('${escHtml(f.src)}','_blank')">↗ Open</button>` : ''}
+            <button class="btn-sm btn-copy" onclick="copyText('${escHtml(f.src)}')">Copy URL</button>
+          </div>
+        </div>
+        <div class="frame-url">${escHtml(f.src)}</div>
+        <div class="frame-attrs">
+          <div class="attr-pill">width <span>${escHtml(f.width)}</span></div>
+          <div class="attr-pill">height <span>${escHtml(f.height)}</span></div>
+          <div class="attr-pill">title <span>${escHtml(f.title)}</span></div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  document.getElementById('results').classList.add('visible');
+}
+
+function downloadAll() {
+  if (!extractedFrames.length) return;
+  const text = extractedFrames.map(f => `Frame #${f.index}\n${f.src}`).join('\n\n');
+  const blob = new Blob([text], { type: 'text/plain' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'extracted-iframes.txt';
+  a.click();
+}
+
+function copyText(text) {
+  navigator.clipboard.writeText(text).then(() => {
+    const t = document.getElementById('toast');
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2000);
+  });
+}
+
+function showStatus(type, msg) {
+  const el = document.getElementById('status');
+  el.className = type;
+  document.getElementById('statusText').textContent = msg;
+}
+
+function hideStatus() {
+  document.getElementById('status').className = '';
+  document.getElementById('status').style.display = 'none';
+}
+
+function hideResults() {
+  document.getElementById('results').classList.remove('visible');
+}
+
+function escHtml(str) {
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+document.getElementById('urlInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') extract();
+});
+</script>
+</body>
+</html>
